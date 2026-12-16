@@ -126,7 +126,10 @@ The Makefile selects Arm GNU Toolchain 14.2.Rel1 from
 with `make TOOLCHAIN_DIR=/path/to/toolchain`. This selects a location; it does
 not automatically validate the installed toolchain's version.
 
-The current target compiles ten C files and one startup assembly file for
+Run `make lwip-objects` to compile just the selected lwIP sources. The default
+build includes these objects and the platform time source in `Core/Src/lwip_port.c`.
+
+The target compiles C and startup assembly for
 Cortex-M7, FPv5-D16, hard-float ABI, using `-Og -g3`. It links against the
 installed Newlib-nano runtime and no-OS syscall stubs with
 `STM32F767ZITX_FLASH.ld`. Outputs are `build/BitBridge.elf` and

@@ -15,7 +15,8 @@ checked HAL list initializers. Build, linked placement and the inspected RX/TX
 descriptor links/initial ownership pass. A checked MAC/DMA start and an RX
 polling/recycling helper are implemented and integrated in the foreground loop.
 Broadcast ARP reception, descriptor release and RX chain wraparound/reuse are
-exercised on hardware. Next is planning the bare-metal lwIP interface integration.
+exercised on hardware. Bare-metal lwIP initialization returns on the board.
+The interface initializer and TX adapter build. Interface registration is next.
 The build/debug/LED baseline and initial low-rate UART tests are complete.
 
 ## Verified state
@@ -50,7 +51,11 @@ The build/debug/LED baseline and initial low-rate UART tests are complete.
   timeout, echoes successful reception, and checks transmit status.
 - Ethernet HAL source/header match the CubeF7 v1.16.2 originals byte for byte.
   `HAL_ETH_MODULE_ENABLED` is enabled and the source is in the Make inputs;
-  its object exists and the build passes. lwIP integration is not implemented.
+  its object exists and the build passes.
+- lwIP 2.1.2 builds with 19 selected sources, `NO_SYS=1`, four-byte allocator
+  alignment and IPv4/ARP/UDP/DHCP/ICMP support. `sys_now()` reads `HAL_GetTick()`.
+  With the dongle connected, GDB showed `HAL_ETH_Init()` returning `HAL_OK`
+  and `lwip_init()` returning to the startup UART call in `main()`.
 - Source review confirms a private Ethernet handle and six-byte MAC array
   (`02:00:00:00:00:01`), an `MX_ETH_Init()` configuration helper using
   auto-negotiation, RMII, polling and software checksums, and LAN8742A management
@@ -112,8 +117,8 @@ The build/debug/LED baseline and initial low-rate UART tests are complete.
   firmware. Reassess buffer visibility requirements before enabling it.
 - VS Code IntelliSense configuration now mirrors the Makefile's Arm compiler,
   target flags, defines and include paths. Compiler syntax checks using that
-  configuration pass for main, MSP and Ethernet HAL sources; editor navigation
-  still needs an interactive F12 check in a WSL-connected VS Code window.
+  configuration pass for main, MSP and Ethernet HAL sources. Declaration and
+  definition navigation for `pbuf_alloc()` was exercised in VS Code.
 - The transmit count is corrected to `sizeof(data) - 1U`, selecting three bytes
   without the string initializer's trailing NUL. No raw-byte capture is recorded.
 - No raw-byte capture, burst/overrun test, or clock-frequency measurement has been
@@ -127,18 +132,20 @@ The build/debug/LED baseline and initial low-rate UART tests are complete.
 - Linker warnings remain for no-OS `_close`, `_lseek`, `_read`, and `_write` stubs
   and an RWE Flash load segment. Standard-I/O retargeting is not implemented;
   ELF permission flags do not establish hardware memory permissions.
-- Raw Ethernet RX and descriptor reuse are exercised; TX frame transfer, lwIP/IP connectivity,
-  CAN, native USB, forwarding and the host application are unimplemented.
+- `ethernetif_init()` sets the MAC address, MTU, flags and output callbacks.
+  `low_level_output()` checks ownership and length, copies a pbuf chain into
+  one TX buffer and submits it via HAL. Neither callback is registered yet.
+  TX on the wire, DHCP and ping remain unverified.
 - Ethernet requires a higher HCLK than the previously exercised 16 MHz configuration; see
   [RM0410](https://www.st.com/resource/en/reference_manual/rm0410-stm32f7-series.pdf).
 
 ## Exact next action
 
-Review the matching lwIP 2.1.2 package's bare-metal (`NO_SYS`) interface contract
-and minimal IPv4/ARP/DHCP/ICMP build configuration. Agree on integration/module
-ownership before substantial refactoring: the current diagnostic RX path discards
-frames after inspection and must instead deliver them to lwIP before recycling.
-Add a TX adapter and recurring packet/timeout service, then verify DHCP and ping.
+Register `gnetif` after `lwip_init()` using `netif_add()`, zero IPv4 settings,
+`ethernetif_init` and `ethernet_input`. Check the return value and inspect the
+registered interface in GDB. Then copy received frames into pbufs before DMA
+reuse, deliver them to lwIP, service timeouts, configure link and administrative
+state, start DHCP and verify ping from Windows.
 Keep the 100 ms UART wait's service-latency limitation explicit; the raw RX
 diagnostic does not establish throughput or burst handling.
 Data cache is disabled; no cache maintenance is added. DTCM placement results

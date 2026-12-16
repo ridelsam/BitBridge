@@ -16,6 +16,10 @@
   */
 /* Includes ------------------------------------------------------------------*/
 #include "main.h"
+#include "lwip/init.h"
+#include "lwip/netif.h"
+#include "lwip/ip4_addr.h"
+#include "lwip/etharp.h"
 
 /* Private variables ---------------------------------------------------------*/
 static UART_HandleTypeDef huart3 = {0};
@@ -32,12 +36,18 @@ static uint8_t tx_buffer[ETH_TXBUFNB][ETH_TX_BUF_SIZE] __ALIGN_END = {0}; /* Eth
 static uint32_t phy_id1 = 0;
 static uint32_t phy_id2 = 0;
 
+static struct netif gnetif = {0}; /* network interface structure */
+
+
 /* Function prototypes -------------------------------------------------------*/
 void SystemClock_Config(void);
 static void MX_GPIO_Init(void);
 static void MX_USART3_UART_Init(void);
 static void MX_ETH_Init(void);
 static void Ethernet_Poll(void);
+static err_t ethernetif_init(struct netif *netif);
+static err_t low_level_output(struct netif *netif, struct pbuf *p);
+
 
 /**
   * @brief  The application entry point.
@@ -46,6 +56,12 @@ static void Ethernet_Poll(void);
 int main(void)
 {
   /* MCU Configuration--------------------------------------------------------*/
+  /*ethernet variables*/
+  ip4_addr_t ipaddr = {0};
+  ip4_addr_t netmask = {0};
+  ip4_addr_t gateway = {0};
+
+  /*uart variables*/
   //tx message
   uint8_t data_tx[] = "U\r\n";
   //rx message
@@ -62,6 +78,7 @@ int main(void)
   MX_GPIO_Init();
   MX_USART3_UART_Init();
   MX_ETH_Init();
+  lwip_init();
   
   if (HAL_UART_Transmit(&huart3, data_tx, sizeof(data_tx) - 1U, 100U) != HAL_OK)
   {
@@ -286,3 +303,64 @@ void assert_failed(uint8_t *file, uint32_t line)
 {
 }
 #endif /* USE_FULL_ASSERT */
+
+
+static err_t ethernetif_init(struct netif *netif)
+{
+    netif->hwaddr_len = 6U /* Ethernet MAC address length */;
+
+    for (uint32_t i = 0; i < 6U; i++)
+    {
+        /* Copy byte i from MAC_Addr into netif->hwaddr. */
+        netif->hwaddr[i] = MAC_Addr[i];
+    }
+
+    netif->mtu = 1500U /* Ethernet MTU */;
+    netif->flags = NETIF_FLAG_BROADCAST | NETIF_FLAG_ETHARP | NETIF_FLAG_ETHERNET;
+    netif->output = etharp_output;
+    netif->linkoutput = low_level_output;
+
+     return ERR_OK;
+
+
+}
+
+static err_t low_level_output(struct netif *netif, struct pbuf *p)
+{
+    (void)netif;
+
+    
+    //check if the tx descriptor is owned by the DMA
+    if (heth.TxDesc->Status & ETH_DMATXDESC_OWN)
+    {
+      return ERR_BUF;
+    }
+
+    //check if the pbuf length is valid
+    if ((p->tot_len == 0U) || (p->tot_len > ETH_TX_BUF_SIZE))
+    {
+      return ERR_BUF;
+    }
+  
+    //copy the pbuf data into the tx buffer
+    u16_t copied = pbuf_copy_partial(p, (void *)heth.TxDesc->Buffer1Addr, p->tot_len, 0U);
+
+
+    //Verify copied byte count.
+    if (copied != p->tot_len)
+    {
+      return ERR_BUF;
+    }
+
+    //Order memory writes before DMA handoff
+    __DMB();
+
+    //Submit frame through HAL
+    if (HAL_ETH_TransmitFrame(&heth, p->tot_len) != HAL_OK)
+    {
+      return ERR_IF;
+    }
+
+    //Return appropriate lwIP status
+    return ERR_OK;
+}
