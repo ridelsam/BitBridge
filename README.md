@@ -22,8 +22,8 @@ burst handling and raw-byte integrity have not been established.
 
 Ethernet initialization, PHY identification, and polling reception of broadcast
 ARP frames are exercised, including descriptor release and buffer reuse through
-chain wraparound. Bare-metal lwIP initialization returns on hardware. The TX
-adapter builds but awaits interface registration and testing. DHCP, ping,
+chain wraparound. Bare-metal lwIP initialization and Ethernet interface
+registration are verified on hardware. TX is registered but untested. DHCP, ping,
 CAN, native USB, traffic forwarding and the host application remain pending.
 
 ## Hardware

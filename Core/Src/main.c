@@ -20,6 +20,7 @@
 #include "lwip/netif.h"
 #include "lwip/ip4_addr.h"
 #include "lwip/etharp.h"
+#include "netif/ethernet.h"
 
 /* Private variables ---------------------------------------------------------*/
 static UART_HandleTypeDef huart3 = {0};
@@ -79,6 +80,11 @@ int main(void)
   MX_USART3_UART_Init();
   MX_ETH_Init();
   lwip_init();
+
+  if (netif_add(&gnetif, &ipaddr, &netmask, &gateway, NULL, ethernetif_init, ethernet_input) == NULL)
+  {
+    Error_Handler();
+  }
   
   if (HAL_UART_Transmit(&huart3, data_tx, sizeof(data_tx) - 1U, 100U) != HAL_OK)
   {

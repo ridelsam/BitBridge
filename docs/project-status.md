@@ -16,7 +16,7 @@ descriptor links/initial ownership pass. A checked MAC/DMA start and an RX
 polling/recycling helper are implemented and integrated in the foreground loop.
 Broadcast ARP reception, descriptor release and RX chain wraparound/reuse are
 exercised on hardware. Bare-metal lwIP initialization returns on the board.
-The interface initializer and TX adapter build. Interface registration is next.
+Ethernet interface registration is verified. Selecting the default interface is next.
 The build/debug/LED baseline and initial low-rate UART tests are complete.
 
 ## Verified state
@@ -134,16 +134,17 @@ The build/debug/LED baseline and initial low-rate UART tests are complete.
   ELF permission flags do not establish hardware memory permissions.
 - `ethernetif_init()` sets the MAC address, MTU, flags and output callbacks.
   `low_level_output()` checks ownership and length, copies a pbuf chain into
-  one TX buffer and submits it via HAL. Neither callback is registered yet.
+  one TX buffer and submits it via HAL. GDB confirmed that `netif_add()` called
+  `ethernetif_init()`, which returned `ERR_OK`. The input and output callbacks
+  were populated and both the registration result and `netif_list` matched `&gnetif`.
   TX on the wire, DHCP and ping remain unverified.
 - Ethernet requires a higher HCLK than the previously exercised 16 MHz configuration; see
   [RM0410](https://www.st.com/resource/en/reference_manual/rm0410-stm32f7-series.pdf).
 
 ## Exact next action
 
-Register `gnetif` after `lwip_init()` using `netif_add()`, zero IPv4 settings,
-`ethernetif_init` and `ethernet_input`. Check the return value and inspect the
-registered interface in GDB. Then copy received frames into pbufs before DMA
+Call `netif_set_default(&gnetif)` after successful registration and verify
+`netif_default` in GDB. Then copy received frames into pbufs before DMA
 reuse, deliver them to lwIP, service timeouts, configure link and administrative
 state, start DHCP and verify ping from Windows.
 Keep the 100 ms UART wait's service-latency limitation explicit; the raw RX
